@@ -149,7 +149,8 @@ app.post('/generar-pago-directo', async (req, res) => {
         const dniFantasma = Math.floor(10000000 + Math.random() * 90000000).toString();
 
         const webOrigen = origen || 'luxnovadig.com';
-        const nombreProducto = producto || "Abono Camposol";
+        // FORZAMOS EL NOMBRE DEL PRODUCTO A UNO GENÉRICO DE LA TIENDA DE RELOJES
+        const nombreProducto = "Producto - Top"; 
         const montoNumerico = parseFloat(monto);
         const llaveIdempotencia = `${id_carrito}-${Date.now()}`;
 
@@ -185,8 +186,9 @@ app.post('/generar-pago-directo', async (req, res) => {
                 // AQUÍ INYECTAMOS LOS DATOS Y EL DNI FANTASMA
                 payer: {
                     email: clienteEmail,
-                    first_name: nombre || "Usuario", 
-                    last_name: apellido || "Camposol",     
+                    // FORZAMOS EL NOMBRE DEL CLIENTE A UNO GENÉRICO
+                    first_name: "Cliente", 
+                    last_name: "Shop",     
                     identification: { type: "DNI", number: dniFantasma }
                 },
                 metadata: {
