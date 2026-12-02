@@ -228,11 +228,16 @@ app.post('/webhook-mp', async (req, res) => {
 
         // Mercado Pago envía muchos tipos de avisos, solo nos importan los de pagos ('payment')
         if (type === 'payment' && data && data.id) {
+            const paymentId = String(data.id).trim();
+            if (!/^\d+$/.test(paymentId)) {
+                console.warn(`[Luxnova Webhook] ID de pago inválido ignorado: ${paymentId}`);
+                return res.status(200).send("OK");
+            }
             
-            console.log(`[Luxnova Webhook] Recibido aviso de pago ID: ${data.id}. Consultando detalles...`);
+            console.log(`[Luxnova Webhook] Recibido aviso de pago ID: ${paymentId}. Consultando detalles...`);
 
             // 1. Consultar a Mercado Pago el estado real del pago
-            const responseMP = await fetch(`https://api.mercadopago.com/v1/payments/${data.id}`, {
+            const responseMP = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, {
                 method: 'GET',
                 headers: {
                     'Authorization': `Bearer ${process.env.MP_ACCESS_TOKEN}`
@@ -254,15 +259,17 @@ app.post('/webhook-mp', async (req, res) => {
             // 3. Si el pago está aprobado y tiene la referencia de Camposol (empieza con CMP)
             if (estado === 'approved' && id_carrito && id_carrito.startsWith('CMP-')) {
                 
-                console.log(`[Luxnova Webhook] Pago ${data.id} aprobado. Reenviando a Camposol (Carrito: ${id_carrito}, Monto: ${monto})`);
+                console.log(`[Luxnova Webhook] Pago ${paymentId} aprobado. Reenviando a Camposol (Carrito: ${id_carrito}, Monto: ${monto})`);
 
-                // 4. EL PUENTE: Enviar los datos al servidor de Camposol en Render
-                // REEMPLAZA ESTA URL POR LA URL REAL DE TU SERVIDOR DE CAMPOSOL EN RENDER
+                // 4. EL PUENTE: Enviar los datos al servidor de Camposol en Render con firma secreta
                 const URL_CAMPOSOL = 'https://camposol-backend.onrender.com/api/webhook-luxnova'; 
                 
                 const responseCamposol = await fetch(URL_CAMPOSOL, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'x-webhook-secret': (process.env.WEBHOOK_SECRET_LUXNOVA || '').trim()
+                    },
                     body: JSON.stringify({
                         id_carrito: id_carrito,
                         estado: 'PAGADO', // Le decimos a Camposol que ya está pagado
@@ -272,7 +279,8 @@ app.post('/webhook-mp', async (req, res) => {
                 });
 
                 if (!responseCamposol.ok) {
-                    console.error("[Luxnova Webhook] Error: Camposol rechazó el aviso.");
+                    const detalleRechazo = await responseCamposol.text();
+                    console.error(`[Luxnova Webhook] Error (${responseCamposol.status}): Camposol rechazó el aviso:`, detalleRechazo);
                 } else {
                     console.log("[Luxnova Webhook] Éxito: Camposol recibió el aviso y acreditó el saldo.");
                 }
